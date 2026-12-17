@@ -1,0 +1,23 @@
+services:
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.0
+    network_mode: host
+    command:
+      - mlflow
+      - server
+      - --host=127.0.0.1
+      - --port=5000
+      - --workers=1
+      - --backend-store-uri=sqlite:////mlflow/tracking.db
+      - --artifacts-destination=/mlflow/artifacts
+    environment:
+      MLFLOW_DISABLE_TELEMETRY: "true"
+    volumes:
+      - ./mlflow_data:/mlflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      start_period: 20s
+      retries: 5
+    restart: unless-stopped

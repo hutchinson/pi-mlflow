@@ -1,0 +1,4 @@
+.env
+mlflow_data/
+node_modules/
+.idea/
