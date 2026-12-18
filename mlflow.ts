@@ -1,5 +1,6 @@
 import { ExportResultCode } from "@opentelemetry/core";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
+import { defaultResource, resourceFromAttributes } from "@opentelemetry/resources";
 import { BatchSpanProcessor, TracerProvider, type SpanExporter } from "@opentelemetry/sdk-trace";
 
 export function mlflowProvider(endpoint: string, experiment: string, warn: (message: string) => void) {
@@ -61,6 +62,9 @@ export function mlflowProvider(endpoint: string, experiment: string, warn: (mess
     shutdown: () => otlp.shutdown(),
   };
   return new TracerProvider({
+    resource: defaultResource().merge(resourceFromAttributes({
+      "service.name": process.env.OTEL_SERVICE_NAME?.trim() || "pi-mlflow",
+    })),
     spanProcessors: [new BatchSpanProcessor({ exporter, scheduledDelayMillis: 1000, exportTimeoutMillis: 1800 })],
     forceFlushTimeoutMillis: 1850,
   });

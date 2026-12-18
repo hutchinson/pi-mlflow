@@ -22,22 +22,28 @@ function harness(createProvider: typeof mlflowProvider) {
     ui: { notify: () => {} },
   };
   const emit = (name: string, fields = {}) => hooks.get(name)!({ type: name, ...fields }, ctx);
+  const image = { type: "image", mimeType: "image/png", data: "aW1hZ2U=" };
+  const request = (prompt: string, withImage = false) => emit("context_with_system", { messages: [
+    { role: "system", content: "system prompt" },
+    { role: "user", content: "earlier prompt" },
+    { role: "user", content: [{ type: "text", text: prompt }, { type: "text", text: "last block" }, ...(withImage ? [image] : [])] },
+  ] });
+  const reply = (text = "example reply", stopReason = "toolUse", errorMessage?: string) => emit("message_end", { message: {
+    role: "assistant", model: "resolved-model", provider: "provider", stopReason, errorMessage,
+    usage: { input: 4, output: 3, cacheRead: 2, cacheWrite: 1 },
+    content: [
+      { type: "text", text }, { type: "toolCall" }, { type: "thinking", thinking: "provider reasoning" },
+      { type: "thinking", thinking: "redacted", redacted: true, thinkingSignature: "opaque" },
+    ],
+  } });
   return {
     start: () => emit("session_start", { reason: "startup" }),
     // Pi's built-in /quit dispatches this event (the extension does not register /quit).
     quit: () => emit("session_shutdown", { reason: "quit" }),
     toggle: (value: string) => commands.get("telemetry")!.handler(value, ctx),
-    llm: (prompt = "example prompt") => {
-      emit("context_with_system", { messages: [
-        { role: "system", content: "system prompt" },
-        { role: "user", content: "earlier prompt" },
-        { role: "user", content: [{ type: "text", text: prompt }, { type: "text", text: "last block" }] },
-      ] });
-      emit("message_end", { message: {
-        role: "assistant", model: "resolved-model", provider: "provider", stopReason: "toolUse",
-        usage: { input: 4, output: 3, cacheRead: 2, cacheWrite: 1 }, content: [{ type: "toolCall" }],
-      } });
-    },
+    request,
+    reply,
+    llm: (prompt = "example prompt") => { request(prompt); reply(); },
     finishTurn: () => emit("turn_end"),
     toolStart: (id: string, parentToolCallId?: string, input = "input") => emit("tool_execution_start", {
       toolCallId: id, toolName: id, parentToolCallId, args: { example: input },
@@ -106,6 +112,8 @@ test("parallel top-level and codemode calls have stable parents even when result
   const llm = find(spans, "llm_call");
   assert.equal(llm.parentSpanContext?.spanId, find(spans, "session").spanContext().spanId);
   assert.equal(llm.attributes["gen_ai.usage.input_tokens"], 7);
+  assert.equal(llm.attributes["gen_ai.usage.cache_read.input_tokens"], 2);
+  assert.equal(llm.attributes["gen_ai.usage.cache_creation.input_tokens"], 1);
   assert.ok(Number(llm.attributes["pi.llm.latency_ms"]) >= 0);
   for (const id of ["codemode", "other"]) {
     assert.equal(tool(spans, id).parentSpanContext?.spanId, llm.spanContext().spanId);
@@ -115,6 +123,11 @@ test("parallel top-level and codemode calls have stable parents even when result
   }
   assert.equal(tool(spans, "codemode/2").attributes["error.type"], "tool_error");
 });
+
+const nativeInput = "mlflow.spanInputs";
+const nativeOutput = "mlflow.spanOutputs";
+const chat = (role: string, content: unknown) => [{ role, content }];
+const preview = (role: string, content: string) => JSON.stringify({ messages: chat(role, content) });
 
 for (const [mode, prompt, toolIO] of [
   [undefined, false, false],
@@ -126,7 +139,11 @@ for (const [mode, prompt, toolIO] of [
   test(`content capture: ${mode ?? "unset"}`, async (t) => {
     const { pi, spans } = memory(t, mode);
     const text = "a".repeat(6000);
-    pi.llm(text);
+    pi.request(text, true);
+    pi.reply("hello \"world\"", "stop");
+    pi.finishTurn();
+    pi.request("request that fails");
+    pi.reply("", "error", "raw provider error");
     pi.toolStart("example", undefined, text);
     pi.toolEnd("example", false, text);
     await pi.quit();
@@ -136,13 +153,60 @@ for (const [mode, prompt, toolIO] of [
     assert.equal(llm["pi.prompt.message_count"], 3);
     assert.equal(call["pi.tool.duration_ms"], 12);
     assert.equal(llm["pi.prompt.text"], prompt ? `${text}\nlast block` : undefined);
-    for (const key of ["gen_ai.tool.call.arguments", "gen_ai.tool.call.result"]) {
+    const root = find(spans, "session").attributes;
+    assert.equal(llm[nativeInput], prompt ? JSON.stringify(chat("user", [
+      { type: "text", text }, { type: "text", text: "last block" },
+      { type: "image_url", image_url: { url: "data:image/png;base64,aW1hZ2U=" } },
+    ])) : undefined);
+    assert.deepEqual(llm["pi.completion.reasoning"], prompt ? ["provider reasoning"] : undefined);
+    const failed = spans.find(({ attributes }) => attributes["error.type"] === "error")!;
+    assert.equal(failed.attributes["error.message"], prompt ? "raw provider error" : undefined);
+    assert.equal(root[nativeInput], prompt ? preview("user", `${text.slice(0, 997)}...`) : undefined);
+    assert.equal(llm[nativeOutput], prompt ? JSON.stringify(chat("assistant", 'hello "world"')) : undefined);
+    assert.equal(root[nativeOutput], prompt ? preview("assistant", 'hello "world"') : undefined);
+    for (const [key, native] of [["gen_ai.tool.call.arguments", nativeInput], ["gen_ai.tool.call.result", nativeOutput]]) {
       const value = call[key];
       if (toolIO) assert.ok(typeof value === "string" && value.includes(text), `${key} contains the full text`);
       else assert.equal(value, undefined);
+      assert.equal(call[native], JSON.stringify(value));
     }
   });
 }
+
+test("session keeps the latest matched exchange across interrupted requests and toggles", async (t) => {
+  const { pi, spans } = memory(t, "prompt_only");
+  pi.request("first request");
+  pi.reply("first reply", "stop");
+  pi.request("second request");
+  const text = "b".repeat(1050);
+  pi.reply(text, "stop");
+  pi.request("tool request");
+  pi.reply("working on it", "toolUse");
+  pi.request("errored request");
+  pi.reply("private error", "error");
+  pi.request("interrupted request");
+  await pi.toggle("off");
+  pi.reply("late reply", "stop");
+  pi.llm("disabled request");
+  await pi.quit();
+
+  const root = find(spans, "session").attributes;
+  assert.equal(root[nativeInput], preview("user", "second request\nlast block"));
+  assert.equal(root[nativeOutput], preview("assistant", `${text.slice(0, 997)}...`));
+  assert.deepEqual(spans.filter(({ name }) => name === "llm_call").map(({ attributes }) => attributes[nativeOutput]), [
+    "first reply", text, "working on it", "private error", undefined,
+  ].map((reply) => reply && JSON.stringify(chat("assistant", reply))));
+});
+
+test("session without a completed exchange previews the latest captured prompt", async (t) => {
+  const { pi, spans } = memory(t, "prompt_only");
+  pi.llm("first request");
+  pi.request("latest request");
+  await pi.quit();
+  const root = find(spans, "session").attributes;
+  assert.equal(root[nativeInput], preview("user", "latest request\nlast block"));
+  assert.equal(root[nativeOutput], undefined);
+});
 
 test("off then on exports both markers on the original trace and skips disabled work", async (t) => {
   const { pi, spans } = memory(t);
@@ -185,6 +249,7 @@ test("/quit while off ends the root, force-flushes, and shuts down once", async 
 
 test("looks up or creates the cwd experiment and sends protobuf to the MLflow route", async (t) => {
   setEnv(t, "MLFLOW_TRACKING_TOKEN", "example-token");
+  setEnv(t, "OTEL_SERVICE_NAME", "  pi-test-service  ");
   const received: { path: string; method: string; headers: Record<string, unknown>; body: Buffer }[] = [];
   const server = createServer(async (req, res) => {
     const body = await Array.fromAsync(req);
@@ -208,7 +273,9 @@ test("looks up or creates the cwd experiment and sends protobuf to the MLflow ro
   assert.deepEqual(JSON.parse(received[1].body.toString()), { name: "example project" });
   assert.equal(received[2].headers["x-mlflow-experiment-id"], "7");
   assert.equal(received[2].headers["content-type"], "application/x-protobuf");
-  assert.ok(received[2].body.length > 0);
+  assert.ok(received[2].body.includes("service.name"));
+  assert.ok(received[2].body.includes("pi-test-service"));
+  assert.ok(received[2].body.includes("telemetry.sdk.name"));
   for (const { headers } of received) assert.equal(headers.authorization, "Bearer example-token");
 });
 
