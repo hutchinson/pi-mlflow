@@ -1,11 +1,19 @@
 {
   "name": "pi-mlflow",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "private": true,
   "type": "module",
-  "files": ["index.ts", "mlflow.ts", "docker-compose.yml", ".env.example", "CONTRIBUTING.md"],
-  "engines": { "node": ">=22.19.0" },
+  "files": [
+    "index.ts",
+    "mlflow.ts",
+    "docker-compose.yml",
+    ".env.example",
+    "CONTRIBUTING.md"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "scripts": {
     "typecheck": "tsc",
     "lint": "oxlint --deny-warnings .",
@@ -17,9 +25,19 @@
     "@opentelemetry/exporter-trace-otlp-proto": "0.220.0",
     "@opentelemetry/sdk-trace": "2.9.0"
   },
-  "peerDependencies": { "@earendil-works/pi-coding-agent": "*" },
-  "peerDependenciesMeta": { "@earendil-works/pi-coding-agent": { "optional": true } },
-  "pi": { "extensions": ["./index.ts"] },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    }
+  },
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.10.0",
     "@types/node": "22.20.8",
