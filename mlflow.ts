@@ -25,15 +25,17 @@ export function mlflowProvider(endpoint: string, experiment: string, warn: (mess
         method: "POST", headers: { ...auth, "content-type": "application/json" },
         body: JSON.stringify({ name: experiment }), signal, redirect: "error",
       });
-      const body = await created.json();
-      if (created.ok) id = body.experiment_id;
-      else if (body.error_code === "RESOURCE_ALREADY_EXISTS") {
+      const body = await created.json() as { experiment_id?: unknown; error_code?: unknown } | null;
+      if (created.ok) id = body?.experiment_id;
+      else if (body?.error_code === "RESOURCE_ALREADY_EXISTS") {
         // Another Pi process created the experiment after our lookup.
         response = await lookup();
       }
     }
-    if (response.ok) id = (await response.json()).experiment?.experiment_id;
-    else await response.body?.cancel();
+    if (response.ok) {
+      const body = await response.json() as { experiment?: { experiment_id?: unknown } } | null;
+      id = body?.experiment?.experiment_id;
+    } else await response.body?.cancel();
     if (typeof id !== "string" || !id) throw new Error("MLflow experiment lookup/create failed");
     return id;
   }

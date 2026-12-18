@@ -4,9 +4,10 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { ROOT_CONTEXT, SpanStatusCode, trace, type Attributes, type Span } from "@opentelemetry/api";
 import { mlflowProvider } from "./mlflow.ts";
 
-const preview = (value: unknown) => inspect(value, {
-  depth: 4, maxArrayLength: 20, maxStringLength: 1000, customInspect: false, getters: false,
-}).slice(0, 4096);
+// shortcut: Node caps inspect output around 128 MiB; use external storage if larger payloads are needed.
+const formatToolContent = (value: unknown) => inspect(value, {
+  depth: null, maxArrayLength: null, maxStringLength: null, customInspect: false, getters: false,
+});
 
 export default function (pi: ExtensionAPI) {
   bindTelemetry(pi);
@@ -25,7 +26,8 @@ export function bindTelemetry(pi: ExtensionAPI, createProvider = mlflowProvider)
     return { provider, root, start, enabled: process.env.PI_MLFLOW_ENABLED !== "false" };
   }
 
-  let captureIO = false;
+  let captureTool = false;
+  let capturePrompt = false;
   let llm: { span: Span; started: number; answered: boolean } | undefined;
   let turn: Span | undefined;
   const tools = new Map<string, Span>();
@@ -92,7 +94,9 @@ export function bindTelemetry(pi: ExtensionAPI, createProvider = mlflowProvider)
     const experiment = basename(ctx.cwd) || process.env.PI_MLFLOW_FALLBACK_EXPERIMENT || "Pi";
     try {
       session = startSession(createProvider(endpoint, experiment, warn), ctx.sessionManager.getSessionId(), event.reason);
-      captureIO = process.env.PI_MLFLOW_CAPTURE_TOOL_IO === "true";
+      const capture = process.env.PI_MLFLOW_CAPTURE;
+      captureTool = capture === "full" || capture === "tool_only";
+      capturePrompt = capture === "full" || capture === "prompt_only";
       process.on("SIGINT", onInt);
       process.prependListener("SIGTERM", onTerm);
       process.once("beforeExit", beforeExit);
@@ -104,11 +108,15 @@ export function bindTelemetry(pi: ExtensionAPI, createProvider = mlflowProvider)
   pi.on("context_with_system", (event, ctx) => {
     if (!session?.enabled) return;
     if (llm || turn) endTurn("next_request");
+    const content = capturePrompt ? event.messages.findLast((message) => message.role === "user")?.content : undefined;
+    const prompt = typeof content === "string" ? content : content
+      ?.filter((block) => block.type === "text").map((block) => block.text).join("\n");
     const span = session.start("llm_call", {
       "mlflow.spanType": "LLM",
       "gen_ai.request.model": ctx.model?.id,
       "gen_ai.provider.name": ctx.model?.provider,
       "pi.prompt.message_count": event.messages.length,
+      "pi.prompt.text": prompt || undefined,
     }, session.root);
     llm = { span, started: performance.now(), answered: false };
   });
@@ -143,7 +151,7 @@ export function bindTelemetry(pi: ExtensionAPI, createProvider = mlflowProvider)
       "gen_ai.tool.name": event.toolName,
       "gen_ai.tool.call.id": event.toolCallId,
       "pi.tool.parent_call_id": event.parentToolCallId,
-      "gen_ai.tool.call.arguments": captureIO ? preview(event.args) : undefined,
+      "gen_ai.tool.call.arguments": captureTool ? formatToolContent(event.args) : undefined,
     }, parent));
   });
 
@@ -153,7 +161,7 @@ export function bindTelemetry(pi: ExtensionAPI, createProvider = mlflowProvider)
     tools.delete(event.toolCallId);
     span.setAttributes({
       "pi.tool.duration_ms": event.durationMs,
-      "gen_ai.tool.call.result": captureIO ? preview(event.result) : undefined,
+      "gen_ai.tool.call.result": captureTool ? formatToolContent(event.result) : undefined,
     });
     if (event.isError) span.setAttribute("error.type", "tool_error").setStatus({ code: SpanStatusCode.ERROR });
     span.end();

@@ -27,37 +27,42 @@ function harness(createProvider: typeof mlflowProvider) {
     // Pi's built-in /quit dispatches this event (the extension does not register /quit).
     quit: () => emit("session_shutdown", { reason: "quit" }),
     toggle: (value: string) => commands.get("telemetry")!.handler(value, ctx),
-    llm: () => {
-      emit("context_with_system", { messages: [{ role: "system" }, { role: "user" }] });
+    llm: (prompt = "example prompt") => {
+      emit("context_with_system", { messages: [
+        { role: "system", content: "system prompt" },
+        { role: "user", content: "earlier prompt" },
+        { role: "user", content: [{ type: "text", text: prompt }, { type: "text", text: "last block" }] },
+      ] });
       emit("message_end", { message: {
         role: "assistant", model: "resolved-model", provider: "provider", stopReason: "toolUse",
         usage: { input: 4, output: 3, cacheRead: 2, cacheWrite: 1 }, content: [{ type: "toolCall" }],
       } });
     },
     finishTurn: () => emit("turn_end"),
-    toolStart: (id: string, parentToolCallId?: string) => emit("tool_execution_start", {
-      toolCallId: id, toolName: id, parentToolCallId, args: { example: "input" },
+    toolStart: (id: string, parentToolCallId?: string, input = "input") => emit("tool_execution_start", {
+      toolCallId: id, toolName: id, parentToolCallId, args: { example: input },
     }),
-    toolEnd: (id: string, isError = false) => emit("tool_execution_end", {
-      toolCallId: id, toolName: id, result: { content: [{ type: "text", text: "output" }] }, isError, durationMs: 12,
+    toolEnd: (id: string, isError = false, output = "output") => emit("tool_execution_end", {
+      toolCallId: id, toolName: id, result: { content: [{ type: "text", text: output }] }, isError, durationMs: 12,
     }),
   };
 }
 
-function setEnv(t: TestContext, name: string, value: string) {
+function setEnv(t: TestContext, name: string, value: string | undefined) {
   const old = process.env[name];
-  process.env[name] = value;
+  if (value === undefined) delete process.env[name];
+  else process.env[name] = value;
   t.after(() => {
     if (old === undefined) delete process.env[name];
     else process.env[name] = old;
   });
 }
 
-function memory(t: TestContext) {
+function memory(t: TestContext, capture?: string) {
   t.mock.method(console, "warn", (message: string) => assert.fail(message));
   setEnv(t, "PI_MLFLOW_ENDPOINT", "http://127.0.0.1:5000");
   setEnv(t, "PI_MLFLOW_ENABLED", "true");
-  setEnv(t, "PI_MLFLOW_CAPTURE_TOOL_IO", "true");
+  setEnv(t, "PI_MLFLOW_CAPTURE", capture);
   const spans: ReadableSpan[] = [];
   const order: string[] = [];
   const pi = harness((_endpoint, experiment) => {
@@ -109,9 +114,35 @@ test("parallel top-level and codemode calls have stable parents even when result
     assert.equal(tool(spans, id).parentSpanContext?.spanId, tool(spans, "codemode").spanContext().spanId);
   }
   assert.equal(tool(spans, "codemode/2").attributes["error.type"], "tool_error");
-  assert.match(String(tool(spans, "other").attributes["gen_ai.tool.call.arguments"]), /input/);
-  assert.match(String(tool(spans, "other").attributes["gen_ai.tool.call.result"]), /output/);
 });
+
+for (const [mode, prompt, toolIO] of [
+  [undefined, false, false],
+  ["invalid", false, false],
+  ["full", true, true],
+  ["tool_only", false, true],
+  ["prompt_only", true, false],
+] as const) {
+  test(`content capture: ${mode ?? "unset"}`, async (t) => {
+    const { pi, spans } = memory(t, mode);
+    const text = "a".repeat(6000);
+    pi.llm(text);
+    pi.toolStart("example", undefined, text);
+    pi.toolEnd("example", false, text);
+    await pi.quit();
+
+    const llm = find(spans, "llm_call").attributes;
+    const call = tool(spans, "example").attributes;
+    assert.equal(llm["pi.prompt.message_count"], 3);
+    assert.equal(call["pi.tool.duration_ms"], 12);
+    assert.equal(llm["pi.prompt.text"], prompt ? `${text}\nlast block` : undefined);
+    for (const key of ["gen_ai.tool.call.arguments", "gen_ai.tool.call.result"]) {
+      const value = call[key];
+      if (toolIO) assert.ok(typeof value === "string" && value.includes(text), `${key} contains the full text`);
+      else assert.equal(value, undefined);
+    }
+  });
+}
 
 test("off then on exports both markers on the original trace and skips disabled work", async (t) => {
   const { pi, spans } = memory(t);
