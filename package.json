@@ -1,21 +1,24 @@
 {
   "name": "pi-mlflow",
   "version": "0.3.0",
+  "description": "Send OpenTelemetry traces from Pi to mlflow.",
   "license": "MIT",
-  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hutchinson/pi-mlflow.git"
+  },
   "type": "module",
-  "files": [
-    "index.ts",
-    "mlflow.ts",
-    "docker-compose.yml",
-    ".env.example",
-    "CONTRIBUTING.md"
-  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "README.md", "LICENSE"],
+  "keywords": ["pi-package", "pi-extension", "mlflow", "OpenTelemetry"],
   "engines": {
     "node": ">=22.19.0"
   },
   "scripts": {
-    "typecheck": "tsc",
+    "build": "tsc",
+    "prepublishOnly": "npm run build",
+    "typecheck": "tsc -p tsconfig.test.json",
     "lint": "oxlint --deny-warnings .",
     "test": "node --test"
   },
@@ -36,7 +39,7 @@
   },
   "pi": {
     "extensions": [
-      "./index.ts"
+      "./dist/index.js"
     ]
   },
   "devDependencies": {

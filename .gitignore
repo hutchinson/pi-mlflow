@@ -1,5 +1,6 @@
 .env
 mlflow_data/
 node_modules/
+/dist/
 /pi-mlflow-*.tgz
 .idea/

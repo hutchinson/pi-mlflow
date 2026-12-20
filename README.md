@@ -1,6 +1,6 @@
-# Pi → MLflow tracing
+# Pi > mlflow tracing
 
-Send OpenTelemetry traces from Pi to MLflow. Tested with Pi **1.10.0** and MLflow **3.18.0**. You need Node **22.19+** to run the extension and Docker Compose if you're running MLflow locally.
+Send OpenTelemetry traces from Pi to mlflow. 
 
 ## Quickstart
 
@@ -13,7 +13,7 @@ Send OpenTelemetry traces from Pi to MLflow. Tested with Pi **1.10.0** and MLflo
    docker compose up -d --wait
    ```
 
-2. Export the MLflow base URL in the shell where you'll run Pi. Use your server's URL if you skipped step 1. See [Settings and behavior](#settings-and-behavior) for authentication and content capture.
+2. Export the mlflow base URL in the shell where you'll run Pi. Use your server's URL if you skipped step 1. See [Settings and behavior](#settings-and-behavior) for authentication and content capture.
 
    ```sh
    export PI_MLFLOW_ENDPOINT=http://127.0.0.1:5000
@@ -22,29 +22,30 @@ Send OpenTelemetry traces from Pi to MLflow. Tested with Pi **1.10.0** and MLflo
 3. Install the extension, then run `pi` from the project you want to trace.
 
    ```sh
-   pi install git:github.com/hutchinson/pi-mlflow
+   pi install npm:pi-mlflow
    ```
 
-Send a prompt or run `/telemetry off` and `/telemetry on`, then `/quit` to flush the trace. In MLflow (<http://127.0.0.1:5000> for the local server), select the experiment named after your project directory and open **Traces**. The toggle commands work without a configured model.
+Send a prompt or run `/telemetry off` and `/telemetry on`, then `/quit` to flush the trace. In mlflow (<http://127.0.0.1:5000> for the local server), select the experiment named after your project directory and open **Traces**. The toggle commands work without a configured model.
 
-To uninstall, run `pi remove git:github.com/hutchinson/pi-mlflow`.
+To uninstall, run `pi remove npm:pi-mlflow`. If you previously installed from GitHub, run `pi remove git:github.com/hutchinson/pi-mlflow` before switching to npm.
 
 ## Install for development
 
-If you installed the GitHub package first, remove it before switching to a local checkout. Also remove any old install pointing to the `extension/` subdirectory.
+Remove any existing npm or GitHub install before switching to a local checkout. Also remove any old install pointing to the `extension/` subdirectory.
 
 Clone this repository and run these commands from its root. If you're using an existing MLflow server, skip `docker compose up` and set its URL in `.env` before sourcing it.
 
 ```sh
 docker compose up -d --wait
 npm ci
+npm run build
 cp .env.example .env
 set -a; . ./.env; set +a
 pi install "$PWD"
 pi
 ```
 
-To try your changes without installing the extension, run `pi -e ./index.ts` from the repository root. To remove the local install, run `pi remove /absolute/path/to/pi-mlflow`.
+Rebuild after source changes if you use the local install. To try changes without building or installing the extension, run `pi -e ./index.ts` from the repository root. To remove the local install, run `pi remove /absolute/path/to/pi-mlflow`.
 
 ## Settings and behavior
 
@@ -64,24 +65,30 @@ npm ci
 make typecheck lint pack test
 ```
 
-`make typecheck` checks TypeScript without emitting JavaScript. `make pack` writes the npm tarball locally without publishing it.
+`make typecheck` checks the source and tests without emitting JavaScript. `make pack` builds the extension and writes the npm tarball locally without publishing it.
 
 Tests cover overlapping tools and codemode calls, capture modes and native span inputs and outputs, session previews across interrupted requests and toggles, shutdown while off, the exported service name, OTLP routing, and the timeout against a slow server.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for reporting bugs and submitting pull requests.
+See [CONTRIBUTING.md](https://github.com/hutchinson/pi-mlflow/blob/main/CONTRIBUTING.md) for reporting bugs and submitting pull requests.
 
 ## Releasing
 
-From a clean, up-to-date `main`, choose `major`, `minor`, or `patch`:
+Before the first automated release, publish the package manually with `npm publish --access public` from a clean checkout after `npm ci` and `npm test`. npm lists `pi-mlflow` as previously unpublished; confirm your account can publish under that name or choose a public scope you control.
+
+On npmjs.com, under the package's **Settings → Trusted Publisher**, select **GitHub Actions** and enter owner `hutchinson`, repository `pi-mlflow`, and workflow filename `ci.yml`. Leave the environment blank. No npm token is needed in GitHub Actions.
+
+For subsequent releases, start from a clean, up-to-date `main` and choose `major`, `minor`, or `patch`:
 
 ```sh
 make bump VERSION=patch
 make version/publish
 ```
 
-`make bump` updates `package.json` and `package-lock.json`, commits them, and creates a `vX.Y.Z` tag locally. `make version/publish` pushes `main` and the matching tag to `origin` atomically, which starts CI. Once the tag matches the package version and all checks pass, GitHub Actions publishes a GitHub release with generated notes and the `.tgz` attached. Nothing is published to the npm registry.
+`make bump` updates `package.json` and `package-lock.json`, commits them, and creates a `vX.Y.Z` tag locally. `make version/publish` pushes `main` and the matching tag to `origin` atomically, which starts CI. Once the tag matches the package version and all checks pass, GitHub Actions publishes to npm via OIDC and creates a GitHub release with generated notes and the `.tgz` attached. Use a new version for each release; npm does not let you overwrite a published version.
+
+The `pi-package` keyword makes the public npm package eligible for automatic discovery at [pi.dev/packages](https://pi.dev/packages). To add catalog previews, set `pi.image` or `pi.video` in `package.json` to public URLs before a release.
 
 ## License
 

@@ -7,6 +7,7 @@ lint:
 	npm run lint
 
 pack:
+	npm run build
 	npm pack
 
 test:
