@@ -5,7 +5,7 @@ import { test, type TestContext } from "node:test";
 import { ExportResultCode } from "@opentelemetry/core";
 import { BatchSpanProcessor, TracerProvider, type ReadableSpan } from "@opentelemetry/sdk-trace";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { bindTelemetry } from "./index.ts";
+import extension, { bindTelemetry } from "./index.ts";
 import { mlflowProvider } from "./mlflow.ts";
 
 function harness(createProvider: typeof mlflowProvider) {
@@ -63,6 +63,49 @@ function setEnv(t: TestContext, name: string, value: string | undefined) {
     else process.env[name] = old;
   });
 }
+
+test("MLflow MCP is opt-in and exposes only trace queries", (t) => {
+  const endpoint = "http://127.0.0.1:5000";
+  setEnv(t, "PI_MLFLOW_ENDPOINT", endpoint);
+  setEnv(t, "PI_MLFLOW_MCP", undefined);
+  const register = t.mock.fn<ExtensionAPI["registerMcpServer"]>();
+  const pi = { on() {}, registerCommand() {}, registerMcpServer: register } as unknown as ExtensionAPI;
+
+  extension(pi);
+  assert.equal(register.mock.callCount(), 0);
+
+  process.env.PI_MLFLOW_MCP = "true";
+  extension(pi);
+  assert.equal(register.mock.callCount(), 1);
+  assert.deepEqual(register.mock.calls[0].arguments, ["mlflow", {
+    command: "uv",
+    args: ["run", "--no-project", "--with", "mlflow[mcp]>=3.5.1", "mlflow", "mcp", "run"],
+    env: { MLFLOW_TRACKING_URI: endpoint, MLFLOW_MCP_TOOLS: "traces" },
+    description: "Search and inspect MLflow traces.",
+    exposure: "hidden",
+    toolExposure: { search_traces: "direct", get_trace: "direct" },
+  }]);
+});
+
+test("missing MCP prerequisites warn without preventing telemetry registration", (t) => {
+  setEnv(t, "PI_MLFLOW_MCP", "true");
+  setEnv(t, "PI_MLFLOW_ENDPOINT", undefined);
+  const warn = t.mock.method(console, "warn", () => {});
+  const on = t.mock.fn();
+  const pi = { on, registerCommand() {} };
+  const register = t.mock.fn();
+
+  extension({ ...pi, registerMcpServer: register } as unknown as ExtensionAPI);
+  assert.equal(register.mock.callCount(), 0);
+  assert.match(warn.mock.calls[0].arguments[0], /PI_MLFLOW_ENDPOINT/);
+  assert.equal(on.mock.calls[0].arguments[0], "session_start");
+
+  process.env.PI_MLFLOW_ENDPOINT = "http://127.0.0.1:5000";
+  on.mock.resetCalls();
+  extension(pi as unknown as ExtensionAPI);
+  assert.match(warn.mock.calls[1].arguments[0], /registerMcpServer/);
+  assert.equal(on.mock.calls[0].arguments[0], "session_start");
+});
 
 function memory(t: TestContext, capture?: string) {
   t.mock.method(console, "warn", (message: string) => assert.fail(message));

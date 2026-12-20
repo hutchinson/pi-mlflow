@@ -29,6 +29,23 @@ Send a prompt or run `/telemetry off` and `/telemetry on`, then `/quit` to flush
 
 To uninstall, run `pi remove npm:pi-mlflow`. If you previously installed from GitHub, run `pi remove git:github.com/hutchinson/pi-mlflow` before switching to npm.
 
+## Query traces from Pi with MCP
+
+Trace queries are off by default. To enable them, use Pi 1.10.0 (or a newer version with `registerMcpServer`) and install `uv` on your `PATH`. Pi uses `uv` to run the experimental MLflow MCP server from `mlflow[mcp]>=3.5.1`; you don't need to install the Python package separately.
+
+```sh
+export PI_MLFLOW_ENDPOINT=http://127.0.0.1:5000
+export PI_MLFLOW_MCP=true
+```
+
+Use the same trusted MLflow base URL as for telemetry. For a remote server, use HTTPS and set any required authentication variables, such as `MLFLOW_TRACKING_TOKEN`, in the shell that launches Pi. Start or restart Pi, then run `/mcp` to check that `mlflow` is connected and its source is the extension. If Pi already has the updated environment, `/reload` also works. `pi mcp list` does not load extensions, so it will not show this registration.
+
+For example, ask: “Find up to five failed traces in MLflow experiment `1`. Fetch only `info.trace_id`, `info.state`, and `info.execution_duration`.” Replace `1` with the ID of your project's experiment. To find a trace from a previous Pi session, quit that session first so it can flush its trace.
+
+By default, only `search_traces` and `get_trace` are exposed to the model. This is a Pi tool allowlist, not a substitute for server-side permissions. An `mlflow` entry in `mcp.json` takes precedence over the extension's registration. To turn off the extension's MCP registration, unset `PI_MLFLOW_MCP` and restart Pi. `/telemetry` controls recording, not query access.
+
+**Trace contents can contain secrets.** Retrieved data is sent to the model, and `PI_MLFLOW_CAPTURE=full` or `tool_only` can write the tool results back into a new trace. Request only the fields you need.
+
 ## Install for development
 
 Remove any existing npm or GitHub install before switching to a local checkout. Also remove any old install pointing to the `extension/` subdirectory.

@@ -22,6 +22,26 @@ function preview(role: "user" | "assistant", text: string) {
 
 export default function (pi: ExtensionAPI) {
   bindTelemetry(pi);
+  if (process.env.PI_MLFLOW_MCP !== "true") return;
+
+  const endpoint = process.env.PI_MLFLOW_ENDPOINT;
+  if (!endpoint) {
+    console.warn("[pi-mlflow] Set PI_MLFLOW_ENDPOINT to enable MLflow MCP.");
+    return;
+  }
+  if (typeof pi.registerMcpServer !== "function") {
+    console.warn("[pi-mlflow] MLflow MCP requires a Pi version with registerMcpServer.");
+    return;
+  }
+
+  pi.registerMcpServer("mlflow", {
+    command: "uv",
+    args: ["run", "--no-project", "--with", "mlflow[mcp]>=3.5.1", "mlflow", "mcp", "run"],
+    env: { MLFLOW_TRACKING_URI: endpoint, MLFLOW_MCP_TOOLS: "traces" },
+    description: "Search and inspect MLflow traces.",
+    exposure: "hidden",
+    toolExposure: { search_traces: "direct", get_trace: "direct" },
+  });
 }
 
 export function bindTelemetry(pi: ExtensionAPI, createProvider = mlflowProvider) {
