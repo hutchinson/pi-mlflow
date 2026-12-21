@@ -46,6 +46,19 @@ By default, only `search_traces` and `get_trace` are exposed to the model. This 
 
 **Trace contents can contain secrets.** Retrieved data is sent to the model, and `PI_MLFLOW_CAPTURE=full` or `tool_only` can write the tool results back into a new trace. Request only the fields you need.
 
+## Review recent sessions with `optimize-harness`
+
+With MLflow MCP enabled, run the bundled skill from your project:
+
+```text
+/skill:optimize-harness
+/skill:optimize-harness 48h 1
+```
+
+The default window is `24h`; you can also use `48h` or `72h`. Replace `1` with your project's experiment ID from the MLflow UI. If the ID isn't known, the skill asks for it. It reviews up to 20 of the newest traces in the window and reports what Pi tried, what the traces show about the outcome, and which harness changes to test. It doesn't apply changes or write to MLflow.
+
+The review requests selected telemetry and, when needed, captured prompts and replies. Run it only against data you’re allowed to send to your model provider. With prompt capture off, the skill can still review timings, token usage, and tool activity, but it may not be able to identify the goal or verify the outcome. See the content-capture warning above before reviewing sensitive projects.
+
 ## Install for development
 
 Remove any existing npm or GitHub install before switching to a local checkout. Also remove any old install pointing to the `extension/` subdirectory.

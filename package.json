@@ -12,10 +12,12 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
+    "skills",
     "README.md",
     "LICENSE"
   ],
   "keywords": [
+    "pi",
     "pi-package",
     "pi-extension",
     "mlflow",
@@ -49,6 +51,9 @@
   "pi": {
     "extensions": [
       "./dist/index.js"
+    ],
+    "skills": [
+      "./skills"
     ]
   },
   "devDependencies": {
