@@ -1,6 +1,6 @@
 {
   "name": "pi-mlflow",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Send OpenTelemetry traces from Pi to mlflow.",
   "license": "MIT",
   "repository": {
