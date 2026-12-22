@@ -59,6 +59,8 @@ The default window is `24h`; you can also use `48h` or `72h`. Replace `1` with y
 
 The review requests selected telemetry and, when needed, captured prompts and replies. Run it only against data you’re allowed to send to your model provider. With prompt capture off, the skill can still review timings, token usage, and tool activity, but it may not be able to identify the goal or verify the outcome. See the content-capture warning above before reviewing sensitive projects.
 
+The report lists the observed model and tool span counts. **Open** describes the MLflow state; **root-only** means MLflow returned just the session span. If Pi clips a projected response, the bundled `skills/optimize-harness/scripts/summarize_spans.py` reads Pi’s local full-output file and returns only counts and metrics. Run it with `python3 -I <script> <spill-file>` or `uv run --no-project --no-python-downloads python -I <script> <spill-file>` if `uv` can find an installed Python. No Python packages are needed. If the full response can’t be recovered, coverage remains unknown.
+
 ## Install for development
 
 Remove any existing npm or GitHub install before switching to a local checkout. Also remove any old install pointing to the `extension/` subdirectory.
@@ -93,6 +95,7 @@ Rebuild after source changes if you use the local install. To try changes withou
 ```sh
 npm ci
 make typecheck lint pack test
+python3 -I test_summarize_spans.py
 ```
 
 `make typecheck` checks the source and tests without emitting JavaScript. `make pack` builds the extension and writes the npm tarball locally without publishing it.
