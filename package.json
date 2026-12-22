@@ -12,6 +12,8 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
+    "index.ts",
+    "mlflow.ts",
     "skills",
     "README.md",
     "LICENSE"
@@ -50,7 +52,7 @@
   },
   "pi": {
     "extensions": [
-      "./dist/index.js"
+      "./index.ts"
     ],
     "skills": [
       "./skills"

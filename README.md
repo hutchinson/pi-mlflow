@@ -27,7 +27,7 @@ Send OpenTelemetry traces from Pi to mlflow.
 
 Send a prompt or run `/telemetry off` and `/telemetry on`, then `/quit` to flush the trace. In mlflow (<http://127.0.0.1:5000> for the local server), select the experiment named after your project directory and open **Traces**. The toggle commands work without a configured model.
 
-To uninstall, run `pi remove npm:pi-mlflow`. If you previously installed from GitHub, run `pi remove git:github.com/hutchinson/pi-mlflow` before switching to npm.
+To install from GitHub instead, use `pi install git:github.com/hutchinson/pi-mlflow`. Both sources load the same extension; install only one. To uninstall, use `pi remove` with the same source you installed.
 
 ## Query traces from Pi with MCP
 
@@ -70,14 +70,13 @@ Clone this repository and run these commands from its root. If you're using an e
 ```sh
 docker compose up -d --wait
 npm ci
-npm run build
 cp .env.example .env
 set -a; . ./.env; set +a
 pi install "$PWD"
 pi
 ```
 
-Rebuild after source changes if you use the local install. To try changes without building or installing the extension, run `pi -e ./index.ts` from the repository root. To remove the local install, run `pi remove /absolute/path/to/pi-mlflow`.
+Use `/reload` after source changes. To try the extension without installing it, run `pi -e ./index.ts` from the repository root. To remove the local install, run `pi remove /absolute/path/to/pi-mlflow`.
 
 ## Settings and behavior
 
