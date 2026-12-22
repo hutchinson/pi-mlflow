@@ -42,7 +42,7 @@ Use the same trusted MLflow base URL as for telemetry. For a remote server, use 
 
 For example, ask: “Find up to five failed traces in MLflow experiment `1`. Fetch only `info.trace_id`, `info.state`, and `info.execution_duration`.” Replace `1` with the ID of your project's experiment. To find a trace from a previous Pi session, quit that session first so it can flush its trace.
 
-By default, only `search_traces` and `get_trace` are exposed to the model. This is a Pi tool allowlist, not a substitute for server-side permissions. An `mlflow` entry in `mcp.json` takes precedence over the extension's registration. To turn off the extension's MCP registration, unset `PI_MLFLOW_MCP` and restart Pi. `/telemetry` controls recording, not query access.
+By default, only the read-only `get_experiment`, `search_traces`, and `get_trace` tools are exposed to the model. This is a Pi tool allowlist, not a substitute for server-side permissions. An `mlflow` entry in `mcp.json` takes precedence over the extension's registration. To turn off the extension's MCP registration, unset `PI_MLFLOW_MCP` and restart Pi. `/telemetry` controls recording, not query access.
 
 **Trace contents can contain secrets.** Retrieved data is sent to the model, and `PI_MLFLOW_CAPTURE=full` or `tool_only` can write the tool results back into a new trace. Request only the fields you need.
 
@@ -52,10 +52,12 @@ With MLflow MCP enabled, run the bundled skill from your project:
 
 ```text
 /skill:optimize-harness
-/skill:optimize-harness 48h 1
+/skill:optimize-harness 48h
 ```
 
-The default window is `24h`; you can also use `48h` or `72h`. Replace `1` with your project's experiment ID from the MLflow UI. If the ID isn't known, the skill asks for it. It reviews up to 20 of the newest traces in the window and reports what Pi tried, what the traces show about the outcome, and which harness changes to test. It doesn't apply changes or write to MLflow.
+The default window is `24h`; you can also use `48h` or `72h`. The skill looks up the experiment named exactly after the directory Pi started in. If lookup fails or your MCP server doesn't expose `get_experiment`, you can pass the ID from the MLflow UI, for example `/skill:optimize-harness 48h 1`. Projects with the same directory name can share an experiment, so the name alone doesn't distinguish their traces.
+
+The skill reviews up to 20 of the newest traces in the window and reports what Pi tried, what the traces show about the outcome, and which harness changes to test. It doesn't apply changes or write to MLflow.
 
 The review requests selected telemetry and, when needed, captured prompts and replies. Run it only against data you’re allowed to send to your model provider. With prompt capture off, the skill can still review timings, token usage, and tool activity, but it may not be able to identify the goal or verify the outcome. See the content-capture warning above before reviewing sensitive projects.
 

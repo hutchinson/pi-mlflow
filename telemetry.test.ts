@@ -64,7 +64,7 @@ function setEnv(t: TestContext, name: string, value: string | undefined) {
   });
 }
 
-test("MLflow MCP is opt-in and exposes only trace queries", (t) => {
+test("MLflow MCP is opt-in and exposes only experiment lookup and trace queries", (t) => {
   const endpoint = "http://127.0.0.1:5000";
   setEnv(t, "PI_MLFLOW_ENDPOINT", endpoint);
   setEnv(t, "PI_MLFLOW_MCP", undefined);
@@ -80,10 +80,10 @@ test("MLflow MCP is opt-in and exposes only trace queries", (t) => {
   assert.deepEqual(register.mock.calls[0].arguments, ["mlflow", {
     command: "uv",
     args: ["run", "--no-project", "--with", "mlflow[mcp]>=3.5.1", "mlflow", "mcp", "run"],
-    env: { MLFLOW_TRACKING_URI: endpoint, MLFLOW_MCP_TOOLS: "traces" },
-    description: "Search and inspect MLflow traces.",
+    env: { MLFLOW_TRACKING_URI: endpoint, MLFLOW_MCP_TOOLS: "traces,experiments" },
+    description: "Look up MLflow experiments and inspect traces.",
     exposure: "hidden",
-    toolExposure: { search_traces: "direct", get_trace: "direct" },
+    toolExposure: { get_experiment: "direct", search_traces: "direct", get_trace: "direct" },
   }]);
 });
 
