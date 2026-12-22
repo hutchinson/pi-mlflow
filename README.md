@@ -1,6 +1,6 @@
 # Pi > mlflow tracing
 
-Send OpenTelemetry traces from Pi to mlflow. 
+Send OpenTelemetry traces from Pi to mlflow then use that telemetry to self-improve your harness and workflow via `/skill:optimize-harness`.
 
 ## Quickstart
 
@@ -111,8 +111,6 @@ See [CONTRIBUTING.md](https://github.com/hutchinson/pi-mlflow/blob/main/CONTRIBU
 
 Before the first automated release, publish the package manually with `npm publish --access public` from a clean checkout after `npm ci` and `npm test`. npm lists `pi-mlflow` as previously unpublished; confirm your account can publish under that name or choose a public scope you control.
 
-On npmjs.com, under the package's **Settings → Trusted Publisher**, select **GitHub Actions** and enter owner `hutchinson`, repository `pi-mlflow`, and workflow filename `ci.yml`. Leave the environment blank. No npm token is needed in GitHub Actions.
-
 For subsequent releases, start from a clean, up-to-date `main` and choose `major`, `minor`, or `patch`:
 
 ```sh
@@ -121,8 +119,6 @@ make version/publish
 ```
 
 `make bump` updates `package.json` and `package-lock.json`, commits them, and creates a `vX.Y.Z` tag locally. `make version/publish` pushes `main` and the matching tag to `origin` atomically, which starts CI. Once the tag matches the package version and all checks pass, GitHub Actions publishes to npm via OIDC and creates a GitHub release with generated notes and the `.tgz` attached. Use a new version for each release; npm does not let you overwrite a published version.
-
-The `pi-package` keyword makes the public npm package eligible for automatic discovery at [pi.dev/packages](https://pi.dev/packages). To add catalog previews, set `pi.image` or `pi.video` in `package.json` to public URLs before a release.
 
 ## License
 
